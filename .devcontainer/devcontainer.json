@@ -17,5 +17,5 @@
     }
   },
   "postCreateCommand": "bash .devcontainer/setup-mysql.sh",
-  "postStartCommand": "sudo service mysql start"
+ "postStartCommand": "sudo bash .devcontainer/start-mysql.sh"
 }
