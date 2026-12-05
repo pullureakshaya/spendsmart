@@ -1,5 +1,6 @@
+
 {
-  "name": "SpendSmart - Java 17",
+  "name": "SpendSmart - Java 17 + MySQL",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
   "features": {
     "ghcr.io/devcontainers/features/java:1": {
@@ -14,5 +15,7 @@
         "vscjava.vscode-java-pack"
       ]
     }
-  }
+  },
+  "postCreateCommand": "bash .devcontainer/setup-mysql.sh",
+  "postStartCommand": "sudo service mysql start"
 }
