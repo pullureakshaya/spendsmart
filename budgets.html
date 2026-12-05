@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Budgets – SpendSmart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+  <script>(function(){var t=localStorage.getItem("ss-theme");if(t)document.documentElement.setAttribute("data-theme",t)})()</script>
+</head>
+<body>
+<div id="page" class="d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <input type="month" id="month" class="form-control" style="width:auto" aria-label="Month">
+    <div class="d-flex gap-2"><button class="btn btn-outline-ss" id="copyBtn"><i class="bi bi-copy"></i> Copy last month</button>
+      <button class="btn btn-brand" id="addBtn"><i class="bi bi-plus-lg"></i> Set budget</button></div>
+  </div>
+  <div id="overall" class="mb-3"></div>
+  <div class="row g-3" id="grid"></div>
+  <div class="modal fade" id="bModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="bForm" novalidate>
+    <div class="modal-header"><h5 class="modal-title">Set budget</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div class="alert alert-danger d-none" id="err"></div>
+      <label class="form-label">Budget for</label><select id="cat" class="form-select mb-3"></select>
+      <label class="form-label">Monthly limit</label><input id="limit" type="number" min="1" step="1" class="form-control" required>
+      <div class="invalid-feedback">Enter a limit of at least 1</div>
+      <small class="text-muted d-block mt-2">Saving again for the same category updates the existing budget.</small></div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-ss" data-bs-dismiss="modal">Cancel</button><button class="btn btn-brand">Save budget</button></div>
+  </form></div></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="/js/app.js"></script>
+<script>
+(async function () {
+  if (!await SS.init("budgets", "Budgets")) return;
+  const $ = id => document.getElementById(id);
+  $("month").value = SS.thisMonth();
+  const modal = new bootstrap.Modal($("bModal"));
+  $("cat").innerHTML = `<option value="ALL">Overall monthly budget</option>` + SS.expenseCats.map(c => `<option>${c}</option>`).join("");
+  let list = [];
+
+  const card = b => {
+    const p = Math.min(100, b.percent), over = b.percent > 100;
+    const state = over ? ["pill-over", "Over budget"] : b.percent >= 80 ? ["pill-warn", "Near limit"] : ["pill-ok", "On track"];
+    return `<div class="card-ss h-100"><div class="d-flex justify-content-between align-items-start mb-2">
+      <div class="d-flex align-items-center gap-2">${SS.catIcon(b.category)}<div><div class="fw-bold">${b.category === "ALL" ? "Overall budget" : b.category}</div>
+        <span class="pill ${state[0]}">${state[1]}</span></div></div>
+      <div><button class="btn btn-sm btn-outline-ss" data-edit="${b.id}" aria-label="Edit"><i class="bi bi-pencil"></i></button>
+      <button class="btn btn-sm btn-outline-ss text-danger" data-del="${b.id}" aria-label="Delete"><i class="bi bi-trash"></i></button></div></div>
+      <div class="d-flex justify-content-between small mb-1"><span class="num">${SS.moneyShort(b.spent)} spent</span><span class="num">${SS.moneyShort(b.limitAmount)}</span></div>
+      <div class="progress"><div class="progress-bar ${SS.barClass(b.percent)}" style="width:${p}%"></div></div>
+      <div class="d-flex justify-content-between small mt-1"><b>${b.percent.toFixed(0)}%</b>
+      <span class="${over ? "neg" : "text-muted"} fw-semibold">${over ? SS.moneyShort(-b.remaining) + " over" : SS.moneyShort(b.remaining) + " left"}</span></div></div>`;
+  };
+
+  async function load() {
+    const { year, month } = SS.ym($("month").value);
+    try { list = await SS.get(`/api/budgets?month=${month}&year=${year}`); } catch (e) { return SS.error(e); }
+    const all = list.find(b => b.category === "ALL"), rest = list.filter(b => b.category !== "ALL");
+    $("overall").innerHTML = all ? card(all) : `<div class="card-ss empty"><i class="bi bi-bullseye"></i>No overall budget for this month. Set one to get overspending alerts.</div>`;
+    $("grid").innerHTML = rest.length ? rest.map(b => `<div class="col-md-6 col-xl-4">${card(b)}</div>`).join("")
+      : `<div class="col-12"><div class="card-ss empty"><i class="bi bi-pie-chart"></i>No category budgets yet.</div></div>`;
+  }
+
+  const open = b => { $("err").classList.add("d-none"); $("cat").value = b ? b.category : "ALL"; $("limit").value = b ? b.limitAmount : ""; $("bForm").classList.remove("was-validated"); modal.show(); };
+  $("addBtn").onclick = () => open(null);
+  document.addEventListener("click", async e => {
+    const ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-del]");
+    if (ed) open(list.find(b => b.id == ed.dataset.edit));
+    if (dl && await SS.confirm("Remove this budget?", "Remove")) { try { await SS.del("/api/budgets/" + dl.dataset.del); SS.toast("Budget removed"); load(); } catch (x) { SS.error(x); } }
+  });
+  $("bForm").onsubmit = async e => {
+    e.preventDefault(); e.target.classList.add("was-validated");
+    if (!e.target.checkValidity()) return;
+    const { year, month } = SS.ym($("month").value);
+    try { await SS.post("/api/budgets", { category: $("cat").value, limitAmount: Number($("limit").value), month, year });
+      modal.hide(); SS.toast("Budget saved"); load(); SS.loadNotifications(); }
+    catch (x) { $("err").textContent = x.message; $("err").classList.remove("d-none"); }
+  };
+  $("copyBtn").onclick = async () => { const { year, month } = SS.ym($("month").value);
+    try { const r = await SS.post(`/api/budgets/copy-previous?month=${month}&year=${year}`); SS.toast(r.message); load(); } catch (x) { SS.error(x); } };
+  $("month").onchange = load;
+  load();
+})();
+</script>
+</body></html>

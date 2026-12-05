@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recurring – SpendSmart</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/css/style.css" rel="stylesheet">
+  <script>(function(){var t=localStorage.getItem("ss-theme");if(t)document.documentElement.setAttribute("data-theme",t)})()</script>
+</head>
+<body>
+<div id="page" class="d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <p class="text-muted mb-0">Rent, salary and subscriptions post automatically on their due date.</p>
+    <div class="d-flex gap-2"><button class="btn btn-outline-ss" id="runBtn"><i class="bi bi-play-circle"></i> Post due items now</button>
+    <button class="btn btn-brand" id="addBtn"><i class="bi bi-plus-lg"></i> Add recurring</button></div></div>
+  <div class="card-ss"><div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>Type</th><th>Description</th><th>Repeats</th><th>Next date</th><th class="text-end">Amount</th><th>Status</th><th></th></tr></thead>
+    <tbody id="rows"></tbody></table></div></div>
+
+  <div class="modal fade" id="rModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="rForm" novalidate>
+    <div class="modal-header"><h5 class="modal-title" id="rTitle"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><div class="alert alert-danger d-none" id="err"></div><input type="hidden" id="id">
+      <div class="row g-3">
+        <div class="col-6"><label class="form-label">Type</label><select id="type" class="form-select"><option value="EXPENSE">Expense</option><option value="INCOME">Income</option></select></div>
+        <div class="col-6"><label class="form-label">Category</label><select id="cat" class="form-select"></select></div>
+        <div class="col-6"><label class="form-label">Amount</label><input id="amount" type="number" min="0.01" step="0.01" class="form-control" required></div>
+        <div class="col-6"><label class="form-label">Repeats</label><select id="freq" class="form-select"><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY" selected>Monthly</option><option value="YEARLY">Yearly</option></select></div>
+        <div class="col-6"><label class="form-label">Next date</label><input id="next" type="date" class="form-control" required></div>
+        <div class="col-6" id="payBox"><label class="form-label">Payment method</label><select id="pay" class="form-select"></select></div>
+        <div class="col-12"><label class="form-label">Description</label><input id="desc" maxlength="255" class="form-control"></div>
+        <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="active" checked><label class="form-check-label" for="active">Active</label></div></div>
+      </div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-ss" data-bs-dismiss="modal">Cancel</button><button class="btn btn-brand">Save</button></div>
+  </form></div></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/app.js"></script>
+<script>
+(async function () {
+  if (!await SS.init("recurring", "Recurring transactions")) return;
+  const $ = id => document.getElementById(id);
+  const modal = new bootstrap.Modal($("rModal"));
+  $("pay").innerHTML = SS.options(SS.payMethods, "UPI");
+  const freqName = { DAILY: "Daily", WEEKLY: "Weekly", MONTHLY: "Monthly", YEARLY: "Yearly" };
+  let list = [];
+  const fillCats = sel => { $("cat").innerHTML = SS.options($("type").value === "EXPENSE" ? SS.expenseCats : SS.incomeCats, sel); $("payBox").classList.toggle("d-none", $("type").value === "INCOME"); };
+  $("type").onchange = () => fillCats();
+
+  async function load() {
+    try { list = await SS.get("/api/recurring"); } catch (e) { return SS.error(e); }
+    $("rows").innerHTML = list.length ? list.map(r => `<tr>
+      <td><span class="pill ${r.type === "INCOME" ? "pill-ok" : "pill-cat"}">${r.type === "INCOME" ? "Income" : "Expense"}</span></td>
+      <td><div class="d-flex align-items-center gap-2">${SS.catIcon(r.category)}<div><div class="fw-semibold">${SS.esc(r.description || r.category)}</div><small class="text-muted">${r.category}</small></div></div></td>
+      <td>${freqName[r.frequency]}</td><td class="text-nowrap">${SS.date(r.nextDate)}</td>
+      <td class="text-end fw-bold num ${r.type === "INCOME" ? "pos" : ""}">${SS.money(r.amount)}</td>
+      <td><span class="pill ${r.active ? "pill-ok" : "pill-warn"}">${r.active ? "Active" : "Paused"}</span></td>
+      <td class="text-end text-nowrap"><button class="btn btn-sm btn-outline-ss" data-edit="${r.id}" aria-label="Edit"><i class="bi bi-pencil"></i></button>
+      <button class="btn btn-sm btn-outline-ss text-danger" data-del="${r.id}" aria-label="Delete"><i class="bi bi-trash"></i></button></td></tr>`).join("")
+      : `<tr><td colspan="7"><div class="empty"><i class="bi bi-arrow-repeat"></i>No recurring items yet.</div></td></tr>`;
+  }
+  function open(r) {
+    $("err").classList.add("d-none"); $("rTitle").textContent = r ? "Edit recurring item" : "Add recurring item";
+    $("id").value = r ? r.id : ""; $("type").value = r ? r.type : "EXPENSE"; fillCats(r ? r.category : undefined);
+    $("amount").value = r ? r.amount : ""; $("freq").value = r ? r.frequency : "MONTHLY"; $("next").value = r ? r.nextDate : SS.today();
+    $("pay").value = r && r.paymentMethod ? r.paymentMethod : "UPI"; $("desc").value = r ? r.description || "" : ""; $("active").checked = r ? r.active : true; modal.show();
+  }
+  $("addBtn").onclick = () => open(null);
+  $("rows").onclick = async e => {
+    const ed = e.target.closest("[data-edit]"), dl = e.target.closest("[data-del]");
+    if (ed) open(list.find(r => r.id == ed.dataset.edit));
+    if (dl && await SS.confirm("Delete this recurring item?")) { try { await SS.del("/api/recurring/" + dl.dataset.del); SS.toast("Deleted"); load(); } catch (x) { SS.error(x); } }
+  };
+  $("rForm").onsubmit = async e => {
+    e.preventDefault();
+    const amount = Number($("amount").value);
+    if (!(amount > 0) || !$("next").value) { $("err").textContent = "Enter an amount above zero and a next date."; $("err").classList.remove("d-none"); return; }
+    const body = { type: $("type").value, amount, category: $("cat").value, frequency: $("freq").value, nextDate: $("next").value,
+      paymentMethod: $("pay").value, description: $("desc").value.trim(), active: $("active").checked };
+    const id = $("id").value;
+    try { await (id ? SS.put("/api/recurring/" + id, body) : SS.post("/api/recurring", body)); modal.hide(); SS.toast("Saved"); load(); }
+    catch (x) { $("err").textContent = x.message; $("err").classList.remove("d-none"); }
+  };
+  $("runBtn").onclick = async () => { try { const r = await SS.post("/api/recurring/run-now"); SS.toast(r.message); load(); SS.loadNotifications(); } catch (x) { SS.error(x); } };
+  load();
+})();
+</script>
+</body></html>

@@ -1,0 +1,12 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Run SpendSmart",
+      "request": "launch",
+      "mainClass": "com.spendsmart.SpendSmartApplication",
+      "projectName": "spendsmart"
+    }
+  ]
+}

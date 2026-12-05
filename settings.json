@@ -1,0 +1,5 @@
+{
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.compile.nullAnalysis.mode": "disabled",
+  "spring-boot.ls.problem.application-properties.unknown-property": "ignore"
+}
